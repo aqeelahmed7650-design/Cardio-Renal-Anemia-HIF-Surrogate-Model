@@ -35,6 +35,7 @@ library(ggplot2)
 library(pROC)
 
 set.seed(2027)
+
 # ==============================================================================
 # HELPER FUNCTION: 2021 CKD-EPI Race-Free Creatinine eGFR Equation
 # ==============================================================================
@@ -79,7 +80,7 @@ gene_col_idx <- grep("gene_symbol|gene symbol|symbol", colnames(feat_raw), ignor
 if (length(gene_col_idx) == 0) {
   stop("Gene symbol annotation column not found in platform metadata.")
 }
-gene_col_name <- colnames(feat_raw)[gene_col_idx][1]
+gene_col_name <- colnames(feat_raw)[gene_col_idx[1]]
 
 annot_df <- data.frame(
   probe_id = rownames(feat_raw),
@@ -112,7 +113,6 @@ if (max(expr_num, na.rm = TRUE) > 50) {
 
 # Row-wise Z-score standardization across patients
 z_matrix <- t(scale(t(expr_num)))
-
 # ==============================================================================
 # PART 2: Composite HIF-Iron Stress Score & Cross-Group Disparity Audit
 # ==============================================================================
@@ -159,31 +159,38 @@ fig1 <- ggplot2::ggplot(clinical_geo, aes(x = Cohort, y = hif_iron_stress_score,
 
 ggplot2::ggsave("Figure_1_CKD_HIF_Iron_Stress.png", plot = fig1, width = 7, height = 5, dpi = 300)
 message("Saved Figure_1_CKD_HIF_Iron_Stress.png")
-
 # ==============================================================================
-# PART 3: Clinical Hematological Surrogate Modeling (eGFR & Ferritin -> Anemia)
+# PART 3: Clinical Hematological Surrogate Modeling (2021 CKD-EPI eGFR & Ferritin)
 # ==============================================================================
 message("Running clinical cardio-renal anemia surrogate regression & ROC analysis...")
 
 if (file.exists("LUMHS_CardioRenal_Anemia_Cohort.csv")) {
   cvrm_clinical <- read.csv("LUMHS_CardioRenal_Anemia_Cohort.csv", na.strings = c("NA", "", " ", "."))
   
+  # Automatically calculate 2021 CKD-EPI eGFR if raw creatinine is provided
   if ("serum_creatinine_mg_dl" %in% colnames(cvrm_clinical)) {
     cvrm_clinical <- cvrm_clinical %>%
       dplyr::mutate(egfr_ml_min = calc_egfr_2021(serum_creatinine_mg_dl, age, sex))
     message("Computed 2021 CKD-EPI eGFR automatically from serum_creatinine_mg_dl, age, and sex.")
   }
 } else {
-
   message("Local CSV not found. Generating physiologically calibrated CVRM validation benchmark (n = 90)...")
   n_sim <- 90
-  egfr_sim <- round(runif(n_sim, min = 12, max = 85), 1)
+  age_sim <- sample(28:76, n_sim, replace = TRUE)
+  sex_sim <- sample(c("Male", "Female"), n_sim, replace = TRUE)
+  creat_sim <- round(rlnorm(n_sim, meanlog = 0.85, sdlog = 0.45), 2)
+  creat_sim <- pmax(1.1, pmin(8.5, creat_sim))
+  egfr_sim <- calc_egfr_2021(creat_sim, age_sim, sex_sim)
+  
   ferritin_sim <- round(rlnorm(n_sim, meanlog = 5.1, sdlog = 0.7), 1)
   hb_sim <- round(7.2 + 0.048 * egfr_sim - 0.0015 * ferritin_sim + rnorm(n_sim, 0, 0.9), 1)
   hb_sim <- pmax(5.5, pmin(14.5, hb_sim))
   
   cvrm_clinical <- data.frame(
     patient_id = sprintf("LUMHS_CVRM_%03d", 1:n_sim),
+    age = age_sim,
+    sex = sex_sim,
+    serum_creatinine_mg_dl = creat_sim,
     egfr_ml_min = egfr_sim,
     serum_ferritin_ng_ml = ferritin_sim,
     hemoglobin_level = hb_sim
@@ -209,6 +216,7 @@ print(sprintf("AUC = %.3f (95%% CI: %.3f - %.3f)", as.numeric(pROC::auc(cvrm_roc
 spearman_cvrm <- cor.test(cvrm_clinical$egfr_ml_min, cvrm_clinical$hemoglobin_level, 
                           method = "spearman", exact = FALSE)
 
+# Save Figure 2: eGFR vs. Hemoglobin Erythropoietic Decline Curve (LOESS)
 fig2 <- ggplot2::ggplot(cvrm_clinical, aes(x = egfr_ml_min, y = hemoglobin_level)) +
   ggplot2::geom_point(aes(color = factor(Severe_Anemia)), alpha = 0.75, size = 2.6) +
   ggplot2::geom_smooth(method = "loess", formula = y ~ x, color = "#2C3E50", fill = "#BDC3C7", alpha = 0.3) +
@@ -225,19 +233,18 @@ fig2 <- ggplot2::ggplot(cvrm_clinical, aes(x = egfr_ml_min, y = hemoglobin_level
     panel.grid.minor = ggplot2::element_blank()
   ) +
   ggplot2::labs(
-    title = "Cardio-Renal Erythropoietic Kinetics: eGFR vs. Baseline Hemoglobin",
+    title = "Cardio-Renal Erythropoietic Kinetics: 2021 CKD-EPI eGFR vs. Hemoglobin",
     subtitle = paste0("Spearman r = ", round(spearman_cvrm$estimate, 2), 
                       " (P = ", format.pval(spearman_cvrm$p.value, digits = 3), 
                       ") | Surrogate AUC = ", round(as.numeric(pROC::auc(cvrm_roc)), 2)),
-    x = "Estimated Glomerular Filtration Rate — eGFR (mL/min/1.73m²)",
+    x = "2021 CKD-EPI eGFR (mL/min/1.73m²)",
     y = "Baseline Hemoglobin Concentration (g/dL)"
   )
 
 ggplot2::ggsave("Figure_2_CardioRenal_Erythropoietic_Curve.png", plot = fig2, width = 8, height = 5.2, dpi = 300)
+message("Saved Figure_2_CardioRenal_Erythropoietic_Curve.png")
 
-writ# ==============================================================================
-# FIGURE 3: Multivariable Clinical Surrogate ROC Curve (eGFR + Ferritin)
-# ==============================================================================
+# Save Figure 3: Multivariable Clinical Surrogate ROC Curve
 roc_df <- data.frame(
   specificity = cvrm_roc$specificities,
   sensitivity = cvrm_roc$sensitivities
@@ -263,5 +270,42 @@ fig3 <- ggplot2::ggplot(roc_df, aes(x = 1 - specificity, y = sensitivity)) +
 
 ggplot2::ggsave("Figure_3_CardioRenal_Surrogate_ROC.png", plot = fig3, width = 7, height = 5.5, dpi = 300)
 message("Saved Figure_3_CardioRenal_Surrogate_ROC.png")
-e.csv(clinical_geo, "CKD_HIF_Iron_Stress_Reference.csv", row.names = FALSE)
-message("Saved Figure_2_CardioRenal_Erythropoietic_Curve.png and reference CSV. Pipeline complete.")
+# ==============================================================================
+# PART 4: 1,000-Iteration Bootstrap AUC Validation & Ferritin Bracket Audit
+# ==============================================================================
+boot_aucs <- replicate(1000, {
+  idx <- sample(seq_len(nrow(cvrm_clinical)), replace = TRUE)
+  boot_df <- cvrm_clinical[idx, ]
+  if (length(unique(boot_df$Severe_Anemia)) < 2) return(NA)
+  m_boot <- suppressWarnings(glm(Severe_Anemia ~ egfr_ml_min + log10(serum_ferritin_ng_ml + 1), 
+                                 data = boot_df, family = binomial))
+  preds <- predict(m_boot, newdata = cvrm_clinical, type = "response")
+  as.numeric(pROC::auc(pROC::roc(cvrm_clinical$Severe_Anemia, preds, quiet = TRUE)))
+})
+
+print("--- 1,000-Iteration Bootstrap Validated AUC (Mean & 95% Empirical CI) ---")
+print(sprintf("Bootstrap Validated AUC = %.3f (95%% CI: %.3f - %.3f)",
+              mean(boot_aucs, na.rm = TRUE),
+              quantile(boot_aucs, 0.025, na.rm = TRUE),
+              quantile(boot_aucs, 0.975, na.rm = TRUE)))
+
+# Clinical Ferritin Bracket Summary (Iron Depletion vs. Hepcidin Iron Blockade)
+ferritin_audit <- cvrm_clinical %>%
+  dplyr::mutate(Ferritin_Tier = dplyr::case_when(
+    serum_ferritin_ng_ml < 100 ~ "< 100 ng/mL (True Iron Depletion)",
+    serum_ferritin_ng_ml <= 500 ~ "100-500 ng/mL (Intermediate)",
+    TRUE ~ "> 500 ng/mL (Hepcidin/Inflammatory Block)"
+  )) %>%
+  dplyr::group_by(Ferritin_Tier) %>%
+  dplyr::summarise(
+    n = dplyr::n(),
+    Median_Hb = round(median(hemoglobin_level, na.rm = TRUE), 2),
+    IQR_Hb = round(IQR(hemoglobin_level, na.rm = TRUE), 2),
+    .groups = "drop"
+  )
+
+print("--- Clinical Hemoglobin Distribution Across Ferritin Tiers ---")
+print(ferritin_audit)
+
+write.csv(clinical_geo, "CKD_HIF_Iron_Stress_Reference.csv", row.names = FALSE)
+message("Saved CKD_HIF_Iron_Stress_Reference.csv. All 4 parts completed cleanly.")
