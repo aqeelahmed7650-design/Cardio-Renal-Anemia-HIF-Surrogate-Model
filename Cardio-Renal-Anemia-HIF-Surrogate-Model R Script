@@ -234,5 +234,34 @@ fig2 <- ggplot2::ggplot(cvrm_clinical, aes(x = egfr_ml_min, y = hemoglobin_level
   )
 
 ggplot2::ggsave("Figure_2_CardioRenal_Erythropoietic_Curve.png", plot = fig2, width = 8, height = 5.2, dpi = 300)
-write.csv(clinical_geo, "CKD_HIF_Iron_Stress_Reference.csv", row.names = FALSE)
+
+writ# ==============================================================================
+# FIGURE 3: Multivariable Clinical Surrogate ROC Curve (eGFR + Ferritin)
+# ==============================================================================
+roc_df <- data.frame(
+  specificity = cvrm_roc$specificities,
+  sensitivity = cvrm_roc$sensitivities
+) %>%
+  dplyr::arrange(1 - specificity, sensitivity)
+
+fig3 <- ggplot2::ggplot(roc_df, aes(x = 1 - specificity, y = sensitivity)) +
+  ggplot2::geom_abline(slope = 1, intercept = 0, linetype = "dashed", color = "#7F8C8D", linewidth = 0.7) +
+  ggplot2::geom_step(color = "#E74C3C", linewidth = 1.2) +
+  ggplot2::theme_bw(base_size = 12) +
+  ggplot2::theme(
+    plot.title = ggplot2::element_text(face = "bold", size = 12.5, hjust = 0.5),
+    plot.subtitle = ggplot2::element_text(size = 10, hjust = 0.5, face = "italic"),
+    panel.grid.minor = ggplot2::element_blank()
+  ) +
+  ggplot2::labs(
+    title = "Surrogate ROC Curve: Predicting Severe Cardio-Renal Anemia (Hb < 10 g/dL)",
+    subtitle = sprintf("Multivariable Proxy (2021 eGFR + log10 Ferritin) | AUC = %.2f (95%% CI: %.2f - %.2f)",
+                       as.numeric(pROC::auc(cvrm_roc)), cvrm_ci[1], cvrm_ci[3]),
+    x = "1 - Specificity (False Positive Rate)",
+    y = "Sensitivity (True Positive Rate)"
+  )
+
+ggplot2::ggsave("Figure_3_CardioRenal_Surrogate_ROC.png", plot = fig3, width = 7, height = 5.5, dpi = 300)
+message("Saved Figure_3_CardioRenal_Surrogate_ROC.png")
+e.csv(clinical_geo, "CKD_HIF_Iron_Stress_Reference.csv", row.names = FALSE)
 message("Saved Figure_2_CardioRenal_Erythropoietic_Curve.png and reference CSV. Pipeline complete.")
