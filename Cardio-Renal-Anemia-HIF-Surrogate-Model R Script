@@ -201,7 +201,8 @@ cvrm_clinical <- cvrm_clinical %>%
   dplyr::filter(!is.na(egfr_ml_min) & !is.na(serum_ferritin_ng_ml) & !is.na(hemoglobin_level)) %>%
   dplyr::mutate(Severe_Anemia = ifelse(hemoglobin_level < 10.0, 1, 0))
 
-cvrm_glm <- glm(Severe_Anemia ~ egfr_ml_min + log10(serum_ferritin_ng_ml + 1), 
+# Multivariable Logistic Surrogate Model (Captures Linear + Quadratic Iron-Lock Effects)
+cvrm_glm <- glm(Severe_Anemia ~ egfr_ml_min + poly(log10(serum_ferritin_ng_ml + 1), 2), 
                 data = cvrm_clinical, family = binomial)
 print("--- Multivariable Logistic Regression: Predicting Severe Cardio-Renal Anemia (Hb < 10 g/dL) ---")
 print(summary(cvrm_glm))
@@ -262,7 +263,7 @@ fig3 <- ggplot2::ggplot(roc_df, aes(x = 1 - specificity, y = sensitivity)) +
   ) +
   ggplot2::labs(
     title = "Surrogate ROC Curve: Predicting Severe Cardio-Renal Anemia (Hb < 10 g/dL)",
-    subtitle = sprintf("Multivariable Proxy (2021 eGFR + log10 Ferritin) | AUC = %.2f (95%% CI: %.2f - %.2f)",
+    subtitle = sprintf("Multivariable Proxy (2021 eGFR + Quadratic log10 Ferritin) | AUC = %.2f (95%% CI: %.2f - %.2f)",
                        as.numeric(pROC::auc(cvrm_roc)), cvrm_ci[1], cvrm_ci[3]),
     x = "1 - Specificity (False Positive Rate)",
     y = "Sensitivity (True Positive Rate)"
@@ -277,7 +278,7 @@ boot_aucs <- replicate(1000, {
   idx <- sample(seq_len(nrow(cvrm_clinical)), replace = TRUE)
   boot_df <- cvrm_clinical[idx, ]
   if (length(unique(boot_df$Severe_Anemia)) < 2) return(NA)
-  m_boot <- suppressWarnings(glm(Severe_Anemia ~ egfr_ml_min + log10(serum_ferritin_ng_ml + 1), 
+  m_boot <- suppressWarnings(glm(Severe_Anemia ~ egfr_ml_min + poly(log10(serum_ferritin_ng_ml + 1), 2), 
                                  data = boot_df, family = binomial))
   preds <- predict(m_boot, newdata = cvrm_clinical, type = "response")
   as.numeric(pROC::auc(pROC::roc(cvrm_clinical$Severe_Anemia, preds, quiet = TRUE)))
