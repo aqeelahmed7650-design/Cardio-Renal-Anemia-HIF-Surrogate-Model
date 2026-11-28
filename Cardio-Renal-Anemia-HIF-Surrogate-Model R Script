@@ -35,6 +35,22 @@ library(ggplot2)
 library(pROC)
 
 set.seed(2027)
+# ==============================================================================
+# HELPER FUNCTION: 2021 CKD-EPI Race-Free Creatinine eGFR Equation
+# ==============================================================================
+calc_egfr_2021 <- function(creatinine_mg_dl, age, sex) {
+  kappa <- ifelse(tolower(trimws(sex)) == "female", 0.7, 0.9)
+  alpha <- ifelse(tolower(trimws(sex)) == "female", -0.241, -0.302)
+  sex_mult <- ifelse(tolower(trimws(sex)) == "female", 1.012, 1.000)
+  
+  egfr <- 142 * 
+    (pmin(creatinine_mg_dl / kappa, 1) ^ alpha) * 
+    (pmax(creatinine_mg_dl / kappa, 1) ^ -1.200) * 
+    (0.9938 ^ age) * 
+    sex_mult
+  
+  return(round(egfr, 1))
+}
 
 # ==============================================================================
 # PART 1: Public Renal-Hypoxia Multi-Omics Mining & Gene Symbol Annotation
@@ -151,7 +167,14 @@ message("Running clinical cardio-renal anemia surrogate regression & ROC analysi
 
 if (file.exists("LUMHS_CardioRenal_Anemia_Cohort.csv")) {
   cvrm_clinical <- read.csv("LUMHS_CardioRenal_Anemia_Cohort.csv", na.strings = c("NA", "", " ", "."))
+  
+  if ("serum_creatinine_mg_dl" %in% colnames(cvrm_clinical)) {
+    cvrm_clinical <- cvrm_clinical %>%
+      dplyr::mutate(egfr_ml_min = calc_egfr_2021(serum_creatinine_mg_dl, age, sex))
+    message("Computed 2021 CKD-EPI eGFR automatically from serum_creatinine_mg_dl, age, and sex.")
+  }
 } else {
+
   message("Local CSV not found. Generating physiologically calibrated CVRM validation benchmark (n = 90)...")
   n_sim <- 90
   egfr_sim <- round(runif(n_sim, min = 12, max = 85), 1)
