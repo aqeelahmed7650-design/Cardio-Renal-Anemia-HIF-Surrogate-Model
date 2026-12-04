@@ -309,4 +309,39 @@ print("--- Clinical Hemoglobin Distribution Across Ferritin Tiers ---")
 print(ferritin_audit)
 
 write.csv(clinical_geo, "CKD_HIF_Iron_Stress_Reference.csv", row.names = FALSE)
+
+# ==============================================================================
+# OPTIONAL TABLE 2 GENERATOR: Baseline Demographics & Subgroup Counts (PLOS ONE)
+# ==============================================================================
+if ("clinical_group" %in% colnames(cvrm_clinical)) {
+  print("--- Enrollment Subgroup Distribution ---")
+  print(table(cvrm_clinical$clinical_group))
+}
+
+table2_summary <- cvrm_clinical %>%
+  dplyr::mutate(Anemia_Group = ifelse(Severe_Anemia == 1, "Severe_Anemia_Hb_lt_10", "NonSevere_Hb_ge_10")) %>%
+  dplyr::group_by(Anemia_Group) %>%
+  dplyr::summarise(
+    n = dplyr::n(),
+    Age_Med_IQR = sprintf("%.1f (%.1f)", median(age), IQR(age)),
+    Creat_Med_IQR = sprintf("%.2f (%.2f)", median(serum_creatinine_mg_dl), IQR(serum_creatinine_mg_dl)),
+    eGFR_Med_IQR = sprintf("%.1f (%.1f)", median(egfr_ml_min), IQR(egfr_ml_min)),
+    Ferritin_Med_IQR = sprintf("%.1f (%.1f)", median(serum_ferritin_ng_ml), IQR(serum_ferritin_ng_ml)),
+    Hb_Med_IQR = sprintf("%.1f (%.1f)", median(hemoglobin_level), IQR(hemoglobin_level)),
+    .groups = "drop"
+  )
+
+print("--- TABLE 2: Baseline Cohort Characteristics by KDIGO Severe Anemia Status ---")
+print(as.data.frame(table2_summary))
+
+p_vals <- c(
+  Age_P = wilcox.test(age ~ Severe_Anemia, data = cvrm_clinical, exact = FALSE)$p.value,
+  Creat_P = wilcox.test(serum_creatinine_mg_dl ~ Severe_Anemia, data = cvrm_clinical, exact = FALSE)$p.value,
+  eGFR_P = wilcox.test(egfr_ml_min ~ Severe_Anemia, data = cvrm_clinical, exact = FALSE)$p.value,
+  Ferritin_P = wilcox.test(serum_ferritin_ng_ml ~ Severe_Anemia, data = cvrm_clinical, exact = FALSE)$p.value,
+  Hb_P = wilcox.test(hemoglobin_level ~ Severe_Anemia, data = cvrm_clinical, exact = FALSE)$p.value
+)
+print("--- Table 2 Mann-Whitney U P-Values ---")
+print(round(p_vals, 4))
+
 message("Saved CKD_HIF_Iron_Stress_Reference.csv. All 4 parts completed cleanly.")
