@@ -229,10 +229,12 @@ fig2 <- ggplot2::ggplot(cvrm_clinical, aes(x = egfr_ml_min, y = hemoglobin_level
   ) +
   ggplot2::theme_bw(base_size = 12) +
   ggplot2::theme(
-    plot.title = ggplot2::element_text(face = "bold", size = 12.5, hjust = 0.5),
-    plot.subtitle = ggplot2::element_text(size = 10, hjust = 0.5, face = "italic"),
+    plot.title = ggplot2::element_text(face = "bold", size = 11.2, hjust = 0.5),
+    plot.subtitle = ggplot2::element_text(size = 9.5, hjust = 0.5, face = "italic"),
+    plot.margin = ggplot2::margin(10, 15, 10, 15),
     panel.grid.minor = ggplot2::element_blank()
   ) +
+
   ggplot2::labs(
     title = "Cardio-Renal Erythropoietic Kinetics: 2021 CKD-EPI eGFR vs. Hemoglobin",
     subtitle = paste0("Spearman r = ", round(spearman_cvrm$estimate, 2), 
